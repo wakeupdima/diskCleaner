@@ -62,20 +62,21 @@ public static class Palette
     };
 
     /// <summary>Заливка ячейки. Раскрытая папка — тёмная подложка с оттенком основного типа.</summary>
-    public static Brush FillOf(FileNode node, bool expandedFolder) => node.Kind switch
+    /// <param name="filter">Если задан фильтр по типу, всё раскрашивается в цвет этого типа.</param>
+    public static Brush FillOf(FileNode node, bool expandedFolder, FileCategory? filter = null) => node.Kind switch
     {
         NodeKind.FreeSpace => FreeSpaceBrush,
         NodeKind.Unaccounted => UnaccountedBrush,
-        NodeKind.Aggregate => AggregateBrush,
-        NodeKind.Directory when expandedFolder => FolderBrushes[(int)node.Category],
-        _ => CellBrushes[(int)node.Category],
+        NodeKind.Aggregate when filter is null => AggregateBrush,
+        NodeKind.Directory when expandedFolder => FolderBrushes[(int)(filter ?? node.Category)],
+        _ => CellBrushes[(int)(filter ?? node.Category)],
     };
 
-    public static Brush TextOn(FileNode node, bool expandedFolder)
+    public static Brush TextOn(FileNode node, bool expandedFolder, FileCategory? filter = null)
     {
         if (expandedFolder || node.Kind is NodeKind.FreeSpace or NodeKind.Unaccounted)
             return LightText;
-        var c = ColorOf(node);
+        var c = filter is { } f ? ColorOf(f) : ColorOf(node);
         double luminance = (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255;
         return luminance > 0.58 ? DarkText : LightText;
     }

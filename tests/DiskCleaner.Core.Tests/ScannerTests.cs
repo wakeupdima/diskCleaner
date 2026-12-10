@@ -58,6 +58,21 @@ public sealed class ScannerTests : IDisposable
     }
 
     [Fact]
+    public void SizeOf_and_LargestFiles_respect_category()
+    {
+        var root = new DiskScanner().Scan(_root);
+        var videos = root.Children.Single(c => c.Name == "Videos");
+
+        Assert.Equal(8000, videos.SizeOf(FileCategory.Video));
+        Assert.Equal(0, videos.SizeOf(FileCategory.Documents));
+        Assert.Equal(10_000, root.SizeOf(null));
+
+        Assert.Equal(new[] { "a.mp4", "b.mkv" }, root.LargestFiles(FileCategory.Video, 10).Select(f => f.Name));
+        Assert.Equal(new[] { "a.mp4", "b.mkv", "photo.JPG" }, root.LargestFiles(null, 3).Select(f => f.Name));
+        Assert.Single(root.LargestFiles(FileCategory.Images, 10));
+    }
+
+    [Fact]
     public void Scan_can_be_cancelled()
     {
         using var cts = new CancellationTokenSource();

@@ -18,6 +18,7 @@ public partial class MainWindow : Window
     private FileNode? _root;
     private FileNode? _current;
     private FileNode? _selected;
+    private FileCategory? _filter;
     private DiskScanner? _scanner;
     private CancellationTokenSource? _scanCts;
     private string? _lastScanPath;
@@ -305,7 +306,10 @@ public partial class MainWindow : Window
                 e.Handled = true;
                 break;
             case Key.Escape:
-                Select(null);
+                if (_selected is null && _filter is not null)
+                    SetFilter(null);
+                else
+                    Select(null);
                 e.Handled = true;
                 break;
             case Key.Delete when _selected is not null:
@@ -361,6 +365,7 @@ public partial class MainWindow : Window
         UpdateSelectionCard();
         UpdateCategories();
         UpdateTopList();
+        UpdateFilterChip();
     }
 
     private void UpdateSelectionCard()
@@ -409,10 +414,10 @@ public partial class MainWindow : Window
         {
             foreach (var c in FileCategories.All)
                 if (sizes[(int)c] > 0)
-                    rows.Add(new CategoryRow(FileCategories.DisplayName(c), sizes[(int)c], total, Palette.SolidBrushOf(c)));
+                    rows.Add(new CategoryRow(FileCategories.DisplayName(c), sizes[(int)c], total, Palette.SolidBrushOf(c), c, null, _filter == c));
         }
         foreach (var v in _current.Children.Where(n => n.Kind is NodeKind.Unaccounted or NodeKind.FreeSpace))
-            rows.Add(new CategoryRow(v.Name, v.Size, total, Palette.SolidBrushOf(v)));
+            rows.Add(new CategoryRow(v.Name, v.Size, total, Palette.SolidBrushOf(v), null, v, false));
         rows.Sort((a, b) => b.Bytes.CompareTo(a.Bytes));
 
         foreach (var row in rows)
@@ -435,13 +440,79 @@ public partial class MainWindow : Window
         if (_current is null)
         {
             TopList.ItemsSource = null;
+            FilesSection.Visibility = Visibility.Collapsed;
             return;
         }
-        TopList.ItemsSource = _current.Children
-            .Where(n => n.Size > 0)
+
+        var current = _current;
+        var filter = _filter;
+        long total = current.SizeOf(filter);
+        Brush? swatch = filter is { } fc ? Palette.SolidBrushOf(fc) : null;
+
+        TopTitle.Text = filter is { } f
+            ? $"ГДЕ БОЛЬШЕ ВСЕГО · {FileCategories.DisplayName(f).ToUpperInvariant()}"
+            : "САМОЕ КРУПНОЕ ЗДЕСЬ";
+        TopList.ItemsSource = current.Children
+            .Where(n => n.SizeOf(filter) > 0)
+            .OrderByDescending(n => n.SizeOf(filter))
             .Take(50)
-            .Select(n => new ItemRow(n, _current.Size))
+            .Select(n => new ItemRow(n, total, n.SizeOf(filter), n.IsVirtual ? null : swatch))
             .ToList();
+
+        // Самые большие файлы на любой глубине: с фильтром — только выбранного типа.
+        var files = current.LargestFiles(filter, filter is null ? 30 : 100);
+        FilesSection.Visibility = files.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        FilesTitle.Text = filter is { } ff
+            ? $"ВСЕ КРУПНЫЕ ФАЙЛЫ · {FileCategories.DisplayName(ff).ToUpperInvariant()}"
+            : "КРУПНЕЙШИЕ ФАЙЛЫ";
+        FilesList.ItemsSource = files
+            .Select(file => new ItemRow(file, total, subtitle: file.Parent?.FullPath))
+            .ToList();
+    }
+
+    private void OnCategoryClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: CategoryRow row })
+            return;
+        if (row.Category is { } category)
+            SetFilter(_filter == category ? null : category);
+        else if (row.Node is { } node)
+            Select(node);
+    }
+
+    private void OnClearFilter(object sender, RoutedEventArgs e) => SetFilter(null);
+
+    private void SetFilter(FileCategory? category)
+    {
+        _filter = category;
+        Map.CategoryFilter = category;
+        Select(null);
+        UpdatePanel();
+    }
+
+    private void UpdateFilterChip()
+    {
+        if (_filter is { } c)
+        {
+            FilterSwatch.Background = Palette.SolidBrushOf(c);
+            long size = _current?.SizeOf(c) ?? 0;
+            FilterText.Text = $"Только: {FileCategories.DisplayName(c)} — {SizeFormatter.Format(size)}";
+            FilterChip.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            FilterChip.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void OnFileRowClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: FileNode file })
+            return;
+        // Переходим в папку файла, чтобы он был виден на карте, и выделяем его.
+        if (file.Parent is { } folder && !ReferenceEquals(folder, _current))
+            Navigate(folder, NavigationKind.Forward);
+        Select(file);
     }
 
     private void OnRowClicked(object sender, RoutedEventArgs e)

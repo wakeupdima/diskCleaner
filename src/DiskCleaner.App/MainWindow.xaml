@@ -92,6 +92,17 @@
 
         <!-- Навигация -->
         <Border Grid.Row="1" Background="{StaticResource WindowBrush}" Padding="12,8,16,4">
+            <DockPanel>
+            <Border x:Name="FilterChip" DockPanel.Dock="Right" Visibility="Collapsed" CornerRadius="15" Padding="12,0,4,0" Height="30"
+                    Background="{StaticResource CardBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+                <StackPanel Orientation="Horizontal">
+                    <Border x:Name="FilterSwatch" Width="10" Height="10" CornerRadius="3" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBlock x:Name="FilterText" VerticalAlignment="Center" FontSize="12.5" />
+                    <Button Width="24" Height="24" Padding="0" Margin="8,0,0,0" Click="OnClearFilter" ToolTip="Показать всё (Esc)" Style="{StaticResource RowButton}">
+                        <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE711;" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Button>
+                </StackPanel>
+            </Border>
             <StackPanel Orientation="Horizontal">
                 <Button x:Name="BackButton" Width="34" Height="30" Padding="0" Margin="0,0,4,0" Click="OnBack" ToolTip="Назад (Backspace)" IsEnabled="False">
                     <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE72B;" />
@@ -118,6 +129,7 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </StackPanel>
+            </DockPanel>
         </Border>
 
         <Grid Grid.Row="2">
@@ -174,10 +186,11 @@
                         <!-- Состав по типам -->
                         <TextBlock x:Name="CategoriesTitle" Style="{StaticResource SectionTitle}" Text="ЧЕМ ЗАНЯТО" />
                         <Grid x:Name="CategoryBar" Height="10" Margin="0,0,0,10" ClipToBounds="True" />
-                        <ItemsControl x:Name="CategoryList">
+                        <ItemsControl x:Name="CategoryList" Margin="-8,0,0,0">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Grid Margin="0,3">
+                                    <Button Style="{StaticResource RowButton}" Padding="0" Click="OnCategoryClicked" Tag="{Binding}" Background="{Binding Background}" ToolTip="{Binding Hint}">
+                                    <Grid Margin="0,-2">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="18" />
                                             <ColumnDefinition Width="*" />
@@ -189,12 +202,16 @@
                                         <TextBlock Grid.Column="2" Text="{Binding Size}" FontWeight="SemiBold" />
                                         <TextBlock Grid.Column="3" Text="{Binding Percent}" Foreground="{StaticResource MutedBrush}" TextAlignment="Right" />
                                     </Grid>
+                                    </Button>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
+                        <TextBlock x:Name="CategoryHint" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,6,0,0" TextWrapping="Wrap"
+                                   Text="Нажмите на тип, чтобы показать на карте только его." />
+
                         <!-- Крупнейшие элементы -->
-                        <TextBlock Style="{StaticResource SectionTitle}" Text="САМОЕ КРУПНОЕ ЗДЕСЬ" />
+                        <TextBlock x:Name="TopTitle" Style="{StaticResource SectionTitle}" Text="САМОЕ КРУПНОЕ ЗДЕСЬ" />
                         <ItemsControl x:Name="TopList" Margin="-8,0,0,0">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -228,6 +245,35 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+
+                        <!-- Крупнейшие файлы выбранного типа -->
+                        <StackPanel x:Name="FilesSection" Visibility="Collapsed">
+                            <TextBlock x:Name="FilesTitle" Style="{StaticResource SectionTitle}" />
+                            <ItemsControl x:Name="FilesList" Margin="-8,0,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource RowButton}" Click="OnFileRowClicked" MouseRightButtonUp="OnRowRightClick" Tag="{Binding Node}" ToolTip="{Binding Subtitle}">
+                                            <Grid>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="24" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="{Binding Glyph}" Foreground="{Binding Swatch}" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                                                <TextBlock Grid.Column="2" Text="{Binding Size}" FontWeight="SemiBold" />
+                                                <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Subtitle}" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                                           TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
             </Border>

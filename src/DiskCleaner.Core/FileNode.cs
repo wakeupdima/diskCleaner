@@ -122,6 +122,54 @@ public sealed class FileNode
         Children.Sort(static (a, b) => b.Size.CompareTo(a.Size));
     }
 
+    /// <summary>
+    /// Сколько занимает элемент с учётом фильтра по типу: для папки — файлы этого типа внутри неё,
+    /// для файла — его размер, если он этого типа. Без фильтра — полный размер.
+    /// </summary>
+    public long SizeOf(FileCategory? category)
+    {
+        if (category is not { } c)
+            return Size;
+        return Kind switch
+        {
+            NodeKind.File => Category == c ? Size : 0,
+            NodeKind.Directory => CategorySizes![(int)c],
+            _ => 0,
+        };
+    }
+
+    /// <summary>Самые большие файлы внутри элемента (на любой глубине), по убыванию размера.</summary>
+    public List<FileNode> LargestFiles(FileCategory? category, int count)
+    {
+        var heap = new PriorityQueue<FileNode, long>();
+        var stack = new Stack<FileNode>();
+        stack.Push(this);
+        while (stack.Count > 0)
+        {
+            var node = stack.Pop();
+            if (node.Kind == NodeKind.File)
+            {
+                if (category is { } c && node.Category != c)
+                    continue;
+                if (heap.Count < count)
+                    heap.Enqueue(node, node.Size);
+                else if (heap.TryPeek(out _, out long smallest) && node.Size > smallest)
+                    heap.EnqueueDequeue(node, node.Size);
+            }
+            else if (node.Kind == NodeKind.Directory && node.SizeOf(category) > 0)
+            {
+                foreach (var child in node.Children)
+                    stack.Push(child);
+            }
+        }
+
+        var result = new List<FileNode>(heap.Count);
+        while (heap.Count > 0)
+            result.Add(heap.Dequeue());
+        result.Reverse();
+        return result;
+    }
+
     /// <summary>Удаляет элемент из родителя и пересчитывает размеры вверх по дереву.</summary>
     public void Detach()
     {

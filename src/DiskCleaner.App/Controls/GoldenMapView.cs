@@ -74,6 +74,7 @@ public sealed class GoldenMapView : FrameworkElement
     private MapCell? _pressed;
     private Point _mouse;
     private bool _showFreeSpace = true;
+    private FileCategory? _filter;
 
     public GoldenMapView()
     {
@@ -113,6 +114,17 @@ public sealed class GoldenMapView : FrameworkElement
         {
             _selected = value;
             InvalidateVisual();
+        }
+    }
+
+    /// <summary>Показывать только файлы этого типа (null — всё).</summary>
+    public FileCategory? CategoryFilter
+    {
+        get => _filter;
+        set
+        {
+            _filter = value;
+            Rebuild();
         }
     }
 
@@ -200,7 +212,7 @@ public sealed class GoldenMapView : FrameworkElement
 
         var weights = new double[items.Count];
         for (int i = 0; i < items.Count; i++)
-            weights[i] = items[i].Size;
+            weights[i] = W(items[i]);
 
         var layout = GoldenLayout.Compute(weights, rect, minTurnSide: depth == 0 ? 18 : 10);
         foreach (var lc in layout.Cells)
@@ -233,7 +245,7 @@ public sealed class GoldenMapView : FrameworkElement
         long total = 0;
         foreach (var c in folder.Children)
             if (IsShown(c, depth))
-                total += c.Size;
+                total += W(c);
 
         var list = new List<FileNode>();
         if (total <= 0 || area <= 0)
@@ -247,13 +259,13 @@ public sealed class GoldenMapView : FrameworkElement
         {
             if (!IsShown(c, depth))
                 continue;
-            if (list.Count < MaxItemsPerFolder && c.Size >= minBytes)
+            if (list.Count < MaxItemsPerFolder && W(c) >= minBytes)
             {
                 list.Add(c);
             }
             else
             {
-                restSize += c.Size;
+                restSize += W(c);
                 restCount++;
                 single = c;
             }
@@ -264,12 +276,15 @@ public sealed class GoldenMapView : FrameworkElement
         else if (restCount > 1)
             list.Add(FileNode.CreateAggregate(folder, restCount, restSize));
 
-        list.Sort(static (a, b) => b.Size.CompareTo(a.Size));
+        list.Sort((a, b) => W(b).CompareTo(W(a)));
         return list;
     }
 
+    /// <summary>Размер элемента на карте с учётом фильтра по типу.</summary>
+    private long W(FileNode n) => n.Kind == NodeKind.Aggregate ? n.Size : n.SizeOf(_filter);
+
     private bool IsShown(FileNode n, int depth) =>
-        n.Size > 0 && (n.Kind != NodeKind.FreeSpace || (_showFreeSpace && depth == 0));
+        W(n) > 0 && (n.Kind != NodeKind.FreeSpace || (_showFreeSpace && depth == 0));
 
     private static Rect ToRect(LayoutRect r) => new(r.X, r.Y, Math.Max(0, r.Width), Math.Max(0, r.Height));
 
@@ -317,9 +332,9 @@ public sealed class GoldenMapView : FrameworkElement
             };
             border.Freeze();
         }
-        dc.DrawRoundedRectangle(Palette.FillOf(node, cell.Expanded), border, r, radius, radius);
+        dc.DrawRoundedRectangle(Palette.FillOf(node, cell.Expanded, _filter), border, r, radius, radius);
 
-        var text = Palette.TextOn(node, cell.Expanded);
+        var text = Palette.TextOn(node, cell.Expanded, _filter);
         if (cell.Expanded)
         {
             if (cell.HasHeader)
@@ -339,7 +354,7 @@ public sealed class GoldenMapView : FrameworkElement
         if (large)
         {
             // Крупный элемент: подпись по центру, крупным шрифтом.
-            var size = Text(SizeFormatter.Format(node.Size), Display, Math.Min(34, r.Height / 4.5), text, w);
+            var size = Text(SizeFormatter.Format(W(node)), Display, Math.Min(34, r.Height / 4.5), text, w);
             var name = Text(DisplayName(node), SemiBold, 15, text, w);
             double total = size.Height + name.Height;
             double ty = r.Y + (r.Height - total) / 2;
@@ -352,7 +367,7 @@ public sealed class GoldenMapView : FrameworkElement
         dc.DrawText(nameText, new Point(x, y));
         if (r.Height >= nameText.Height + 24)
         {
-            var sizeText = Text(SizeFormatter.Format(node.Size), Regular, nameSize - 1, text, w);
+            var sizeText = Text(SizeFormatter.Format(W(node)), Regular, nameSize - 1, text, w);
             sizeText.SetForegroundBrush(Faded(text));
             dc.DrawText(sizeText, new Point(x, y + nameText.Height));
         }
@@ -361,7 +376,7 @@ public sealed class GoldenMapView : FrameworkElement
     private void DrawHeader(DrawingContext dc, MapCell cell, Rect r, Brush text)
     {
         double fontSize = cell.Depth == 0 ? 12.5 : 11;
-        var size = Text(SizeFormatter.Format(cell.Node.Size), Regular, fontSize, Palette.MutedText, r.Width / 2);
+        var size = Text(SizeFormatter.Format(W(cell.Node)), Regular, fontSize, Palette.MutedText, r.Width / 2);
         var name = Text(DisplayName(cell.Node), SemiBold, fontSize, text, Math.Max(1, r.Width - size.Width - 22));
         double y = r.Y + 3;
         dc.DrawText(name, new Point(r.X + 7, y));
@@ -375,6 +390,12 @@ public sealed class GoldenMapView : FrameworkElement
         if (_map is null)
         {
             DrawEmptyState(dc);
+            return;
+        }
+        if (_cells.Count == 0 && _filter is { } empty)
+        {
+            var msg = Text($"Здесь нет файлов типа «{FileCategories.DisplayName(empty)}»", Display, 18, Palette.MutedText, ActualWidth - 40);
+            dc.DrawText(msg, new Point((ActualWidth - msg.Width) / 2, (ActualHeight - msg.Height) / 2));
             return;
         }
 
@@ -409,8 +430,11 @@ public sealed class GoldenMapView : FrameworkElement
         var node = cell.Node;
         double maxW = 340;
         var title = Text(DisplayName(node), SemiBold, 13.5, Palette.LightText, maxW);
-        string share = _node is { Size: > 0 } ? SizeFormatter.Percent(node.Size, _node.Size) + " от текущей папки" : "";
-        var size = Text($"{SizeFormatter.Format(node.Size)}  ·  {share}", Regular, 12.5, Palette.LightText, maxW);
+        long whole = _node is null ? 0 : W(_node);
+        string share = whole > 0
+            ? SizeFormatter.Percent(W(node), whole) + (_filter is { } f ? $" всех «{FileCategories.DisplayName(f)}» здесь" : " от текущей папки")
+            : "";
+        var size = Text($"{SizeFormatter.Format(W(node))}  ·  {share}", Regular, 12.5, Palette.LightText, maxW);
         var kind = Text(Describe(node), Regular, 12, Palette.MutedText, maxW);
 
         double w = Math.Max(title.Width, Math.Max(size.Width, kind.Width)) + 24 + 14;
@@ -425,7 +449,7 @@ public sealed class GoldenMapView : FrameworkElement
         dc.DrawRoundedRectangle(
             new SolidColorBrush(Color.FromArgb(0xF2, 0x1B, 0x1D, 0x23)),
             new Pen(new SolidColorBrush(Color.FromArgb(0x40, 255, 255, 255)), 1), box, 8, 8);
-        dc.DrawRoundedRectangle(Palette.SolidBrushOf(node), null, new Rect(x + 12, y + 13, 10, 10), 3, 3);
+        dc.DrawRoundedRectangle(_filter is { } fc && !node.IsVirtual ? Palette.SolidBrushOf(fc) : Palette.SolidBrushOf(node), null, new Rect(x + 12, y + 13, 10, 10), 3, 3);
         dc.DrawText(title, new Point(x + 28, y + 8));
         dc.DrawText(size, new Point(x + 28, y + 8 + title.Height));
         dc.DrawText(kind, new Point(x + 28, y + 10 + title.Height + size.Height));
