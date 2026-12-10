@@ -109,6 +109,20 @@ public partial class MainWindow : Window
             await StartScanAsync(dialog.FolderName);
     }
 
+    private async void OnOpenCleanup(object sender, RoutedEventArgs e)
+    {
+        var window = new CleanupWindow { Owner = this };
+        window.ShowDialog();
+        if (window.FreedBytes <= 0)
+            return;
+
+        LoadDrives();
+        // Карта устарела — пересканируем то же место, если сейчас ничего не сканируется.
+        if (_lastScanPath is not null && _scanCts is null)
+            await StartScanAsync(_lastScanPath);
+        StatusText.Text = $"Очистка освободила {SizeFormatter.Format(window.FreedBytes)}.";
+    }
+
     private async Task StartScanAsync(string path)
     {
         if (_scanCts is not null)
@@ -163,6 +177,7 @@ public partial class MainWindow : Window
         ScanText.Text = scanning ? "Остановить" : "Сканировать";
         ScanIcon.Text = scanning ? "\uE71A" : "\uE721";
         FolderButton.IsEnabled = !scanning;
+        CleanupButton.IsEnabled = !scanning;
         DriveBox.IsEnabled = !scanning;
         if (scanning)
         {

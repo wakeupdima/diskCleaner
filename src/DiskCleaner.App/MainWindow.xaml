@@ -75,6 +75,12 @@
                             <TextBlock x:Name="ScanText" Text="Сканировать" VerticalAlignment="Center" FontWeight="SemiBold" />
                         </StackPanel>
                     </Button>
+                    <Button x:Name="CleanupButton" Height="36" Padding="14,0" Margin="8,0,0,0" Click="OnOpenCleanup" ToolTip="Удалить временные файлы и кэш">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE74D;" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#E9C46A" />
+                            <TextBlock Text="Очистка кэша" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                     <StackPanel x:Name="ProgressPanel" Orientation="Vertical" VerticalAlignment="Center" Margin="16,0,0,0" Visibility="Collapsed" Width="360">
                         <ProgressBar IsIndeterminate="True" Height="3" Foreground="{StaticResource GoldBrush}" Background="Transparent" BorderThickness="0" />
                         <TextBlock x:Name="ProgressText" FontSize="12" Margin="0,5,0,0" />
