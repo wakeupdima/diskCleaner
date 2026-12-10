@@ -26,7 +26,6 @@ public sealed class MapCell
     /// <summary>Внутри ячейки нарисовано содержимое папки.</summary>
     public bool Expanded { get; set; }
     public bool HasHeader { get; set; }
-    public IReadOnlyList<SpiralTurn>? Turns { get; set; }
 
     public MapCell Top
     {
@@ -48,7 +47,7 @@ public sealed class MapCellEventArgs : EventArgs
 
 /// <summary>
 /// Карта содержимого папки: элементы раскладываются витками золотой спирали
-/// (<see cref="GoldenLayout"/>), папки показывают своё содержимое вложенными спиралями.
+/// (<see cref="GoldenLayout"/>), папки показывают своё содержимое так же внутри себя.
 /// </summary>
 public sealed class GoldenMapView : FrameworkElement
 {
@@ -67,7 +66,6 @@ public sealed class GoldenMapView : FrameworkElement
     private readonly List<MapCell> _cells = new();
     private readonly ScaleTransform _scale = new(1, 1);
     private readonly TranslateTransform _translate = new(0, 0);
-    private IReadOnlyList<SpiralTurn> _turns = Array.Empty<SpiralTurn>();
     private Rect _frame;
     private DrawingGroup? _map;
     private FileNode? _node;
@@ -76,7 +74,6 @@ public sealed class GoldenMapView : FrameworkElement
     private MapCell? _pressed;
     private Point _mouse;
     private bool _showFreeSpace = true;
-    private bool _showSpiral = true;
 
     public GoldenMapView()
     {
@@ -125,16 +122,6 @@ public sealed class GoldenMapView : FrameworkElement
         set
         {
             _showFreeSpace = value;
-            Rebuild();
-        }
-    }
-
-    public bool ShowSpiral
-    {
-        get => _showSpiral;
-        set
-        {
-            _showSpiral = value;
             Rebuild();
         }
     }
@@ -191,7 +178,6 @@ public sealed class GoldenMapView : FrameworkElement
     private void Rebuild()
     {
         _cells.Clear();
-        _turns = Array.Empty<SpiralTurn>();
         _map = null;
         _hover = null;
 
@@ -217,11 +203,6 @@ public sealed class GoldenMapView : FrameworkElement
             weights[i] = items[i].Size;
 
         var layout = GoldenLayout.Compute(weights, rect, minTurnSide: depth == 0 ? 18 : 10);
-        if (parentCell is null)
-            _turns = layout.Turns;
-        else
-            parentCell.Turns = layout.Turns;
-
         foreach (var lc in layout.Cells)
         {
             var r = ToRect(lc.Rect);
@@ -307,9 +288,6 @@ public sealed class GoldenMapView : FrameworkElement
 
             foreach (var cell in _cells)
                 DrawCell(dc, cell);
-
-            if (_showSpiral)
-                DrawSpirals(dc);
         }
         group.Freeze();
         return group;
@@ -391,57 +369,6 @@ public sealed class GoldenMapView : FrameworkElement
             dc.DrawText(size, new Point(r.Right - size.Width - 7, y));
     }
 
-    private void DrawSpirals(DrawingContext dc)
-    {
-        // Вложенные спирали — едва заметные, главная — золотая со свечением.
-        var faint = new Pen(new SolidColorBrush(Color.FromArgb(0x50, Palette.GoldLight.R, Palette.GoldLight.G, Palette.GoldLight.B)), 1);
-        faint.Freeze();
-        foreach (var cell in _cells)
-            if (cell.Depth == 0 && cell.Turns is { Count: > 1 })
-                dc.DrawGeometry(null, faint, SpiralGeometry(cell.Turns));
-
-        if (_turns.Count == 0)
-            return;
-        var geometry = SpiralGeometry(_turns);
-        var glowPen = new Pen(new SolidColorBrush(Color.FromArgb(0x38, Palette.Gold.R, Palette.Gold.G, Palette.Gold.B)), 7)
-        {
-            StartLineCap = PenLineCap.Round,
-            EndLineCap = PenLineCap.Round,
-        };
-        var pen = new Pen(new SolidColorBrush(Color.FromArgb(0xE6, Palette.GoldLight.R, Palette.GoldLight.G, Palette.GoldLight.B)), 2.2)
-        {
-            StartLineCap = PenLineCap.Round,
-            EndLineCap = PenLineCap.Round,
-        };
-        glowPen.Freeze();
-        pen.Freeze();
-        dc.DrawGeometry(null, glowPen, geometry);
-        dc.DrawGeometry(null, pen, geometry);
-    }
-
-    private static StreamGeometry SpiralGeometry(IReadOnlyList<SpiralTurn> turns)
-    {
-        var g = new StreamGeometry();
-        using (var ctx = g.Open())
-        {
-            bool started = false;
-            foreach (var turn in turns)
-            {
-                if (turn.Rect.Width < 0.5 || turn.Rect.Height < 0.5)
-                    break;
-                var arc = GoldenLayout.GetArc(turn);
-                if (!started)
-                {
-                    ctx.BeginFigure(new Point(arc.StartX, arc.StartY), false, false);
-                    started = true;
-                }
-                ctx.ArcTo(new Point(arc.EndX, arc.EndY), new Size(arc.RadiusX, arc.RadiusY), 0, false, SweepDirection.Clockwise, true, true);
-            }
-        }
-        g.Freeze();
-        return g;
-    }
-
     protected override void OnRender(DrawingContext dc)
     {
         dc.DrawRectangle(Palette.BackgroundBrush, null, new Rect(RenderSize));
@@ -516,11 +443,9 @@ public sealed class GoldenMapView : FrameworkElement
         var line = new Pen(new SolidColorBrush(Color.FromArgb(0x40, Palette.Gold.R, Palette.Gold.G, Palette.Gold.B)), 1);
         foreach (var cell in layout.Cells)
             dc.DrawRectangle(null, line, ToRect(cell.Rect));
-        var pen = new Pen(new SolidColorBrush(Color.FromArgb(0xC0, Palette.Gold.R, Palette.Gold.G, Palette.Gold.B)), 2);
-        dc.DrawGeometry(null, pen, SpiralGeometry(layout.Turns));
 
         var title = Text("Выберите диск или папку и нажмите «Сканировать»", Display, 20, Palette.LightText, ActualWidth - 40);
-        var hint = Text("Каждый виток спирали — около 61,8 % оставшегося места: сразу видно, что занимает диск.",
+        var hint = Text("Каждый блок — около 61,8 % оставшегося места: сразу видно, что занимает диск.",
             Regular, 13.5, Palette.MutedText, ActualWidth - 40);
         double ty = frame.Bottom + 28;
         dc.DrawText(title, new Point((ActualWidth - title.Width) / 2, ty));

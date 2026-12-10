@@ -35,7 +35,6 @@
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <CheckBox x:Name="SpiralCheck" Content="Спираль" IsChecked="True" Margin="0,0,16,0" Checked="OnViewOptionChanged" Unchecked="OnViewOptionChanged" />
                     <CheckBox x:Name="FreeSpaceCheck" Content="Свободное место" IsChecked="True" Checked="OnViewOptionChanged" Unchecked="OnViewOptionChanged" />
                 </StackPanel>
 

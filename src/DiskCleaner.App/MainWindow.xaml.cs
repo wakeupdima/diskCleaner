@@ -329,7 +329,6 @@ public partial class MainWindow : Window
     {
         if (Map is null)
             return;
-        Map.ShowSpiral = SpiralCheck.IsChecked == true;
         Map.ShowFreeSpace = FreeSpaceCheck.IsChecked == true;
     }
 
