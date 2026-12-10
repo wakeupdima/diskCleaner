@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <!-- Позволяет собирать проект и вне Windows (например, в CI на Linux). -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RootNamespace>DiskCleaner.App</RootNamespace>
+    <AssemblyName>DiskCleaner</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <Product>DiskCleaner</Product>
+    <Description>Карта занятого места на диске в виде золотой спирали</Description>
+    <Version>1.0.0</Version>
+    <!-- Тема Fluent (ThemeMode) в WPF пока помечена как экспериментальная. -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\app.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DiskCleaner.Core\DiskCleaner.Core.csproj" />
+  </ItemGroup>
+
+</Project>
